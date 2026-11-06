@@ -2693,9 +2693,15 @@ async function printMonthlyStatement() {
   const mainProfit = totalNet - monthlySalary - monthlyMaterial;
   const totalExpensesWithSalary = recordedExpenses + monthlySalary;
 
-  // LIVE DEBTORS
+  // LIVE DEBTORS AND OVERALL DEBTORS
+  rebuildAllDebts();
   const monthDebtors = {};
   let totalMonthDebt = 0;
+  // Overall outstanding debt across every customer, not only this month's buyers.
+  const overallMonthDebtors = debtData.reduce(
+    (sum, d) => sum + Math.max(0, Number(d.owing || 0)),
+    0
+  );
 
   monthCustomers.forEach(name => {
     const debt = debtData.find(
@@ -2787,6 +2793,14 @@ async function printMonthlyStatement() {
         </div>
 
         <h3>LIVE DEBTORS</h3>
+        <div style="display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap;background:#e7f5ff;padding:12px;border:2px solid #087ec4;border-radius:8px;margin-bottom:12px;">
+          <div><strong>TOTAL LIVE DEBTORS:</strong>
+            <span style="color:#0066cc;font-weight:bold;">₦${totalMonthDebt.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
+          </div>
+          <div><strong>OVERALL DEBTORS:</strong>
+            <span style="color:#dc2626;font-weight:bold;">₦${overallMonthDebtors.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
+          </div>
+        </div>
         <table border="1" width="100%" cellpadding="5">
           <tr>
             <th>Customer</th><th>Total Owed</th><th>Total Paid</th><th>Balance</th>
@@ -3058,9 +3072,15 @@ async function printWeeklyStatement() {
     });
   });
 
-  // LIVE DEBTORS
+  // LIVE DEBTORS AND OVERALL DEBTORS
+  rebuildAllDebts();
   const weekDebtors = {};
   let totalWeekDebt = 0;
+  // Overall outstanding debt across every customer, not only this week's buyers.
+  const overallWeekDebtors = debtData.reduce(
+    (sum, d) => sum + Math.max(0, Number(d.owing || 0)),
+    0
+  );
 
   weekCustomers.forEach(name => {
     const debt = debtData.find(
@@ -3122,7 +3142,14 @@ async function printWeeklyStatement() {
     // DEBTORS
     win.document.write(`
       <h3>LIVE DEBTORS</h3>
-
+      <div style="display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap;background:#e7f5ff;padding:12px;border:2px solid #087ec4;border-radius:8px;margin-bottom:12px;">
+        <div><strong>TOTAL LIVE DEBTORS:</strong>
+          <span style="color:#0066cc;font-weight:bold;">₦${totalWeekDebt.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
+        </div>
+        <div><strong>OVERALL DEBTORS:</strong>
+          <span style="color:#dc2626;font-weight:bold;">₦${overallWeekDebtors.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
+        </div>
+      </div>
       <table border="1" width="100%" cellpadding="5">
         <tr>
           <th>Customer</th>
