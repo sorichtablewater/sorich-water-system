@@ -3473,16 +3473,17 @@ function downloadDebtorsPDF(){
   const manager=settings.managerName||'Manager';
   const dateText=new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
   const rows=currentDebtors.map((d,i)=>{
-    const key=String(d.customer||'').trim().toLowerCase();
-    const purchases=allSales.filter(s=>String(s.customer||'').trim().toLowerCase()===key);
-    const dates=[...new Set(purchases.map(s=>formatLedgerDate(s.date)).filter(x=>x&&x!=='-'))];
+    // Show only the dates that still carry an outstanding debt, not every date the customer bought.
+    // rebuildAllDebts() calculates each date group's remaining balance after payments are applied.
+    const outstandingGroups=Object.values(d.dateGroups||{}).filter(g=>Math.max(0,Number(g.balance||0))>0.000001);
+    const dates=[...new Set(outstandingGroups.map(g=>formatLedgerDate(g.date)).filter(x=>x&&x!=='-'))];
     dates.sort((a,b)=>{
       const da=normalizeLedgerDate(a), db=normalizeLedgerDate(b); return da.localeCompare(db);
     });
     const totalCredit=Number(d.totalOwed||0);
     const totalPaid=Number(d.totalPaid||0);
     const balance=Math.max(0,Number(d.owing||0));
-    return `<tr><td>${i+1}</td><td class="customer">${sorichEscapeHTML(d.customer||'Unknown')}</td><td>₦${formatMoney(totalCredit)}</td><td>₦${formatMoney(totalPaid)}</td><td class="balance">₦${formatMoney(balance)}</td><td>${dates.length?dates.map(sorichEscapeHTML).join(', '):'Date unavailable'}</td></tr>`;
+    return `<tr><td>${i+1}</td><td class="customer">${sorichEscapeHTML(d.customer||'Unknown')}</td><td>₦${formatMoney(totalCredit)}</td><td>₦${formatMoney(totalPaid)}</td><td class="balance">₦${formatMoney(balance)}</td><td>${dates.length?dates.map(sorichEscapeHTML).join(', '):sorichEscapeHTML(d.lastOwedDate?formatLedgerDate(d.lastOwedDate):'Date unavailable')}</td></tr>`;
   }).join('');
   const win=window.open('','SORICH_DEBTORS_PDF','width=1000,height=800');
   if(!win){alert('Your browser blocked the report window. Allow pop-ups for this local Sorich page and try again.');return;}
