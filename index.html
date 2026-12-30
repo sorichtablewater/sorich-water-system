@@ -169,6 +169,11 @@ body[class*="bg-3d-"] #sorichRainLayer{opacity:.48;}
 <div id="debtorsPage" class="section" style="display:none; position: relative;">
 
   <h2>Debtors</h2>
+  <div style="margin:12px 0 18px;padding:14px;border:2px solid #168bd0;border-radius:10px;background:linear-gradient(110deg,#e7f7ff,#ffffff,#d8f1ff);">
+    <strong style="color:#07549b;">📄 Share Current Debtors</strong>
+    <p style="margin:7px 0;color:#17608a;">Create a Sorich-branded report showing each customer who still owes, their current balance, total credit, and the dates they bought.</p>
+    <button onclick="downloadDebtorsPDF()" style="background:#087ec4;color:white;font-weight:bold;">📥 Download / Save Debtors as PDF</button>
+  </div>
 
   <!-- BACK TO DASHBOARD BUTTON AT TOP-RIGHT -->
   <button onclick="backToDashboard()" style="
@@ -384,6 +389,18 @@ body[class*="bg-3d-"] #sorichRainLayer{opacity:.48;}
   <label>Contact Phone 1: <input type="text" id="contact1"></label><br>
   <label>Invoice Footer: <input type="text" id="invoiceFooter" value="Drink It. Love It."></label><br>
   <label>Invoice Copies: <input type="number" id="invoiceCopies" value="4"></label><br><br>
+
+  <hr style="border:0;border-top:2px solid #168bd0;margin:24px 0;">
+  <h3>💾 Data Backup & Restore</h3>
+  <div style="max-width:850px;padding:16px;border:2px solid #168bd0;border-radius:10px;background:linear-gradient(110deg,#e7f7ff,#ffffff,#d8f1ff);">
+    <p><strong>Protect your Sorich records.</strong> Download a backup file and keep it somewhere safe (USB drive, computer folder, or cloud storage). It includes sales, debtors/payment history, expenses, daily records, settings, and login credentials stored by this browser.</p>
+    <button onclick="downloadSorichBackup()" style="background:#087ec4;color:#fff;font-weight:bold;">⬇ Download Full Backup</button>
+    <hr style="border:0;border-top:1px solid #9bd9f5;margin:14px 0;">
+    <p><strong>Restore a previous backup</strong> on this device. Restoring replaces the current saved Sorich data with the backup, so download a fresh backup first if you need to keep the current records.</p>
+    <input type="file" id="sorichBackupFile" accept=".json,application/json">
+    <button onclick="restoreSorichBackup()" style="background:#087b45;color:#fff;font-weight:bold;">↩ Restore Backup</button>
+    <p style="font-size:13px;color:#17608a;margin-bottom:0;">Important: browser data is saved on this computer/browser only. Download backups regularly, especially before clearing browser data or moving to another computer.</p>
+  </div>
 
   <h3>Change Login Credentials</h3>
   <label>Old Password: <input type="password" id="oldPassword"></label><br>
@@ -3439,6 +3456,105 @@ function renderCustomerBuyingHistory(){
 
 
 function updateDashboard(){renderSalesTable();renderExpenses();renderDebtors();}
+
+// ====== DEBTORS PDF REPORT ======
+function sorichEscapeHTML(value){
+  return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+function downloadDebtorsPDF(){
+  rebuildAllDebts();
+  const currentDebtors=debtData
+    .filter(d=>Math.max(0,Number(d.owing||0))>0.000001)
+    .sort((a,b)=>String(a.customer||'').localeCompare(String(b.customer||'')));
+  if(!currentDebtors.length){alert('There are no customers with outstanding debt to include in the report.');return;}
+  const allSales=collectAllSalesForLedger();
+  const totalBalance=currentDebtors.reduce((sum,d)=>sum+Math.max(0,Number(d.owing||0)),0);
+  const settings=(()=>{try{return JSON.parse(localStorage.getItem('sorichSettings')||'{}')||{};}catch(e){return {};}})();
+  const manager=settings.managerName||'Manager';
+  const dateText=new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+  const rows=currentDebtors.map((d,i)=>{
+    const key=String(d.customer||'').trim().toLowerCase();
+    const purchases=allSales.filter(s=>String(s.customer||'').trim().toLowerCase()===key);
+    const dates=[...new Set(purchases.map(s=>formatLedgerDate(s.date)).filter(x=>x&&x!=='-'))];
+    dates.sort((a,b)=>{
+      const da=normalizeLedgerDate(a), db=normalizeLedgerDate(b); return da.localeCompare(db);
+    });
+    const totalCredit=Number(d.totalOwed||0);
+    const totalPaid=Number(d.totalPaid||0);
+    const balance=Math.max(0,Number(d.owing||0));
+    return `<tr><td>${i+1}</td><td class="customer">${sorichEscapeHTML(d.customer||'Unknown')}</td><td>₦${formatMoney(totalCredit)}</td><td>₦${formatMoney(totalPaid)}</td><td class="balance">₦${formatMoney(balance)}</td><td>${dates.length?dates.map(sorichEscapeHTML).join(', '):'Date unavailable'}</td></tr>`;
+  }).join('');
+  const win=window.open('','SORICH_DEBTORS_PDF','width=1000,height=800');
+  if(!win){alert('Your browser blocked the report window. Allow pop-ups for this local Sorich page and try again.');return;}
+  win.document.open();
+  win.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Sorich Current Debtors - ${dateText}</title>
+  <style>
+  @page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#103b5a;background:linear-gradient(135deg,#e7f7ff,#fff,#d8f1ff);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sheet{padding:18px;border:3px solid #168bd0;border-radius:12px;background:linear-gradient(120deg,rgba(231,247,255,.96),rgba(255,255,255,.97),rgba(216,241,255,.96))}
+  .brand{text-align:center;border-bottom:4px solid #168bd0;padding:6px 0 12px;margin-bottom:16px}.brand h1{margin:0;color:#07549b;font-size:30px;letter-spacing:2px}.brand h2{margin:4px 0;color:#087ec4;font-size:19px;letter-spacing:3px}.tag{font-family:Georgia,serif;font-style:italic;color:#0872b9;font-weight:bold}
+  .summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#dff4ff;border:2px solid #168bd0;border-radius:8px;padding:12px;margin:12px 0}.summary div{font-weight:bold}.summary strong{color:#07549b}.total{color:#b91c1c;font-size:20px}
+  table{width:100%;border-collapse:collapse;background:rgba(255,255,255,.92);font-size:11px}th,td{border:1.5px solid #168bd0;padding:8px;text-align:left;vertical-align:top}th{background:#bfe8ff;color:#064d91;font-weight:900}tbody tr:nth-child(even){background:#edf9ff}.customer{font-weight:bold}.balance{font-weight:bold;color:#b91c1c}.foot{text-align:center;border-top:2px solid #168bd0;margin-top:15px;padding-top:10px;color:#0872b9;font-weight:bold}
+  .actions{text-align:center;margin:14px}.actions button{background:#087ec4;color:#fff;border:0;border-radius:6px;padding:10px 18px;font-weight:bold;cursor:pointer}.hint{text-align:center;font-size:12px;color:#17608a}
+  @media print{body{background:white}.sheet{border-radius:0}.actions,.hint{display:none}tr{break-inside:avoid}thead{display:table-header-group}}
+  </style></head><body><div class="actions"><button onclick="window.print()">🖨 Print / Save as PDF</button> <button onclick="window.close()">Close</button></div><p class="hint">In the print window, choose “Save as PDF” as the printer/destination to save a shareable PDF file.</p>
+  <main class="sheet"><header class="brand"><h1>SORICH</h1><h2>TABLE WATER</h2><div class="tag">Drink It. Love It.</div><p style="margin:8px 0 0;font-size:12px">PLOT 1 UGBISI OFF UGBOGO, UDU ROAD, DELTA STATE<br>08164084402, 07012623006, 08067338211</p><h2 style="letter-spacing:1px;margin-top:12px">CURRENT DEBTORS STATEMENT</h2><p style="margin:4px 0">Prepared: ${sorichEscapeHTML(dateText)} &nbsp; | &nbsp; Prepared by: ${sorichEscapeHTML(manager)}</p></header>
+  <div class="summary"><div><strong>Customers Still Owing:</strong> ${currentDebtors.length}</div><div><strong>Total Outstanding Debt:</strong> <span class="total">₦${formatMoney(totalBalance)}</span></div><div><strong>Report Date:</strong> ${sorichEscapeHTML(dateText)}</div></div>
+  <table><thead><tr><th>#</th><th>Customer Name</th><th>Total Credit / Owed</th><th>Total Paid</th><th>Current Balance</th><th>Date(s) Bought</th></tr></thead><tbody>${rows}<tr><td colspan="4" style="text-align:right;font-weight:bold;background:#dff4ff">TOTAL CURRENT OUTSTANDING</td><td class="balance" style="background:#dff4ff">₦${formatMoney(totalBalance)}</td><td style="background:#dff4ff">${currentDebtors.length} debtor(s)</td></tr></tbody></table>
+  <div class="foot">Drink It. Love It. &nbsp; | &nbsp; Sorich Table Water — Current Debtors Report</div></main><script>window.onload=()=>setTimeout(()=>window.print(),350);<\/script></body></html>`);
+  win.document.close();
+}
+
+// ====== FULL LOCAL DATA BACKUP / RESTORE ======
+function downloadSorichBackup(){
+  const data={
+    app:'SORICH TABLE WATER SYSTEM',
+    backupVersion:1,
+    exportedAt:new Date().toISOString(),
+    note:'Keep this file private. It may contain business records and login credentials saved by this browser.',
+    localStorage:{ }
+  };
+  for(let i=0;i<localStorage.length;i++){
+    const key=localStorage.key(i);
+    if(key!==null)data.localStorage[key]=localStorage.getItem(key);
+  }
+  // Ensure current in-memory arrays are included, even if a recent change has not yet flushed.
+  data.localStorage.salesData=JSON.stringify(salesData);
+  data.localStorage.debtData=JSON.stringify(debtData);
+  data.localStorage.expenseData=JSON.stringify(expenseData);
+  data.localStorage.dailyData=JSON.stringify(dailyData);
+  data.localStorage.invoiceNumber=String(invoiceNumber);
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+  a.download=`SORICH-Table-Water-Backup-${stamp}.json`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  alert('Backup downloaded. Keep the JSON file in a safe place. Use Settings → Restore Backup to restore it later.');
+}
+function restoreSorichBackup(){
+  const input=document.getElementById('sorichBackupFile');
+  const file=input?.files?.[0];
+  if(!file){alert('Please choose a Sorich backup .json file first.');return;}
+  if(!confirm('Restoring will replace the Sorich data currently saved in this browser. If needed, download a backup of the current data first. Continue?'))return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const backup=JSON.parse(String(reader.result||''));
+      if(!backup||backup.app!=='SORICH TABLE WATER SYSTEM'||!backup.localStorage||typeof backup.localStorage!=='object'||Array.isArray(backup.localStorage)){
+        throw new Error('This file is not a recognised Sorich Table Water backup.');
+      }
+      Object.keys(localStorage).forEach(key=>localStorage.removeItem(key));
+      Object.entries(backup.localStorage).forEach(([key,value])=>{
+        if(typeof key==='string' && typeof value==='string')localStorage.setItem(key,value);
+      });
+      alert('Backup restored successfully. Sorich will reload now.');
+      location.reload();
+    }catch(err){alert('Could not restore this backup: '+(err?.message||'Invalid backup file.'));}
+  };
+  reader.onerror=()=>alert('The backup file could not be read. Please choose the file again.');
+  reader.readAsText(file);
+}
 
 // ====== INIT ======
 loadSorichSettings();
