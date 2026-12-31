@@ -2784,6 +2784,47 @@ async function printMonthlyStatement() {
     `).join('');
   };
 
+  // MONTHLY BORROW SUMMARY: overall Borrow category total, followed by
+  // each person's individual total for the selected month.
+  const monthlyBorrowByPerson = {};
+  let monthlyBorrowTotal = 0;
+  monthRecords.forEach(dayRecord => {
+    (dayRecord.expenses || []).forEach(expense => {
+      const amount = Number(expense.amount || 0);
+      if (amount <= 0 || getExpenseCategory(expense) !== 'Borrow') return;
+
+      // Paid To is the preferred name field. For older entries, use a name
+      // included in Type/Details after removing generic borrow wording.
+      let personName = String(expense.paidTo || '').trim();
+      if (!personName) {
+        personName = String(expense.type || '').replace(/\b(borrowed|borrowing|borrow|loan|loans)\b/ig, '').replace(/[\s:;,\-]+/g, ' ').trim();
+      }
+      if (!personName || /^(unknown|n\/?a|none)$/i.test(personName)) personName = 'Name not entered';
+      const key = personName.toLocaleLowerCase();
+      if (!monthlyBorrowByPerson[key]) monthlyBorrowByPerson[key] = { name: personName, total: 0, count: 0, dates: [] };
+      monthlyBorrowByPerson[key].total += amount;
+      monthlyBorrowByPerson[key].count += 1;
+      if (dayRecord.date && !monthlyBorrowByPerson[key].dates.includes(dayRecord.date)) monthlyBorrowByPerson[key].dates.push(dayRecord.date);
+      monthlyBorrowTotal += amount;
+    });
+  });
+  const monthlyBorrowPeople = Object.values(monthlyBorrowByPerson).sort((a, b) => b.total - a.total);
+  const moneyText = amount => Number(amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const monthlyBorrowSummaryHtml = `
+    <section style="margin-top:18px;padding:14px;border:2px solid #087ec4;border-radius:10px;background:linear-gradient(135deg,#eaf8ff,#ffffff);page-break-inside:avoid;">
+      <h3 style="margin:0 0 10px;color:#075985;">👷 MONTHLY BORROW SUMMARY BY PERSON</h3>
+      <p style="font-size:16px;margin:6px 0 12px;"><strong>OVERALL BORROW TOTAL:</strong> <span style="color:#dc2626;font-weight:bold;">₦${moneyText(monthlyBorrowTotal)}</span></p>
+      ${monthlyBorrowPeople.length ? `
+        <table border="1" width="100%" cellpadding="6" style="border-collapse:collapse;background:#fff;">
+          <tr style="background:#dbeafe;"><th align="left">Name</th><th>Total Borrow</th><th>Times Borrowed</th><th>Dates Borrowed</th></tr>
+          ${monthlyBorrowPeople.map(person => `<tr><td><strong>${escapeReportHtml(person.name)}</strong></td><td>₦${moneyText(person.total)}</td><td>${person.count}</td><td>${escapeReportHtml(person.dates.join(', '))}</td></tr>`).join('')}
+          <tr style="font-weight:bold;background:#eff6ff;"><td>TOTAL</td><td>₦${moneyText(monthlyBorrowTotal)}</td><td>${monthlyBorrowPeople.reduce((sum, person) => sum + person.count, 0)}</td><td>—</td></tr>
+        </table>
+      ` : '<p>No borrow entries were recorded for this month.</p>'}
+      <p style="font-size:12px;margin-bottom:0;color:#334155;">Individual totals are grouped using the expense “Paid To” name. Please enter each worker’s name in “Paid To” when recording a borrow.</p>
+    </section>
+  `;
+
   const avgUnitPrice = totalQty
     ? (totalSales / totalQty).toFixed(2)
     : "0.00";
@@ -2911,6 +2952,8 @@ async function printMonthlyStatement() {
             🔎 <strong>Summary:</strong> ${getExpenseSummaryComment(monthlyExpenseBreakdown)}
           </p>
         </section>
+
+        ${monthlyBorrowSummaryHtml}
 
         <p>${escapeReportHtml(footer)}</p>
         <hr>
